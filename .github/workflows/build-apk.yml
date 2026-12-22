@@ -295,7 +295,7 @@ jobs:
 
                   v.setViewVisibility(R.id.widget_title,
                           showTitle ? android.view.View.VISIBLE :
-                                  android.view.View.GONE); в 
+                                  android.view.View.GONE);
 
                   v.setViewVisibility(R.id.widget_counter,
                           showCounter ? android.view.View.VISIBLE :
