@@ -285,8 +285,7 @@ jobs:
                   v.setTextColor(R.id.widget_text, foreground);
                   v.setTextColor(R.id.widget_prev, foreground);
                   v.setTextColor(R.id.widget_next, foreground);
-                  v.setTextSize(R.id.widget_text, size);
-
+                  v.setTextViewTextSize( R.id.widget_text,   android.util.TypedValue.COMPLEX_UNIT_SP,  size);
                   v.setTextViewText(R.id.widget_text, notes[index]);
 
                   boolean showTitle = p.getBoolean(
@@ -296,7 +295,7 @@ jobs:
 
                   v.setViewVisibility(R.id.widget_title,
                           showTitle ? android.view.View.VISIBLE :
-                                  android.view.View.GONE);
+                                  android.view.View.GONE); в 
 
                   v.setViewVisibility(R.id.widget_counter,
                           showCounter ? android.view.View.VISIBLE :
