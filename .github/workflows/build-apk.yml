@@ -1,0 +1,850 @@
+
+name: Build WidgetNotes 4.0 APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android
+        uses: android-actions/setup-android@v4
+
+      - name: Install SDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      - name: Generate project
+        shell: bash
+        run: |
+          mkdir -p app/src/main/java/com/widgetnotes
+          mkdir -p app/src/main/res/xml
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/drawable
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "WidgetNotes"
+          include(":app")
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.widgetnotes'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.widgetnotes'
+                  minSdk 23
+                  targetSdk 28
+                  versionCode 4
+                  versionName '4.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <application
+                  android:allowBackup="true"
+                  android:label="WidgetNotes"
+                  android:supportsRtl="true"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+
+                  <receiver
+                      android:name=".NotesWidgetProvider"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+                          <action android:name="com.widgetnotes.PREVIOUS"/>
+                          <action android:name="com.widgetnotes.NEXT"/>
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/widget_info"/>
+                  </receiver>
+
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/xml/widget_info.xml <<'EOF'
+          <appwidget-provider
+              xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="180dp"
+              android:minHeight="90dp"
+              android:initialLayout="@layout/widget"
+              android:resizeMode="horizontal|vertical"
+              android:updatePeriodMillis="0"
+              android:widgetCategory="home_screen"/>
+          EOF
+
+          cat > app/src/main/res/layout/widget.xml <<'EOF'
+          <LinearLayout
+              xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/widget_root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="vertical"
+              android:gravity="center"
+              android:padding="12dp"
+              android:background="#F2F2F2">
+
+              <TextView
+                  android:id="@+id/widget_title"
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:text="WIDGET NOTES"
+                  android:textColor="#777777"
+                  android:textSize="11sp"
+                  android:gravity="center"/>
+
+              <TextView
+                  android:id="@+id/widget_text"
+                  android:layout_width="match_parent"
+                  android:layout_height="0dp"
+                  android:layout_weight="1"
+                  android:gravity="center"
+                  android:text="My note"
+                  android:textColor="#171717"
+                  android:textSize="18sp"
+                  android:maxLines="5"
+                  android:ellipsize="end"/>
+
+              <LinearLayout
+                  android:layout_width="match_parent"
+                  android:layout_height="wrap_content"
+                  android:gravity="center"
+                  android:orientation="horizontal">
+
+                  <TextView
+                      android:id="@+id/widget_prev"
+                      android:layout_width="48dp"
+                      android:layout_height="36dp"
+                      android:gravity="center"
+                      android:text="‹"
+                      android:textSize="26sp"
+                      android:textColor="#333333"/>
+
+                  <TextView
+                      android:id="@+id/widget_counter"
+                      android:layout_width="wrap_content"
+                      android:layout_height="36dp"
+                      android:gravity="center"
+                      android:text="1 / 1"
+                      android:textSize="11sp"
+                      android:textColor="#555555"/>
+
+                  <TextView
+                      android:id="@+id/widget_next"
+                      android:layout_width="48dp"
+                      android:layout_height="36dp"
+                      android:gravity="center"
+                      android:text="›"
+                      android:textSize="26sp"
+                      android:textColor="#333333"/>
+
+              </LinearLayout>
+          </LinearLayout>
+          EOF
+
+          cat > app/src/main/java/com/widgetnotes/NotesWidgetProvider.java <<'EOF'
+          package com.widgetnotes;
+
+          import android.appwidget.*;
+          import android.content.*;
+          import android.widget.*;
+          import android.app.*;
+          import android.graphics.Color;
+
+          public class NotesWidgetProvider extends AppWidgetProvider {
+
+              public static final String PREV =
+                      "com.widgetnotes.PREVIOUS";
+              public static final String NEXT =
+                      "com.widgetnotes.NEXT";
+
+              static String[] getNotes(Context c) {
+                  String value = c.getSharedPreferences(
+                          "WidgetNotes", 0).getString("notes", "");
+                  String[] raw = value.split("\n");
+                  java.util.ArrayList<String> result =
+                          new java.util.ArrayList<>();
+                  for (String s : raw) {
+                      if (!s.trim().isEmpty()) result.add(s.trim());
+                  }
+                  if (result.isEmpty()) result.add("WidgetNotes");
+                  return result.toArray(new String[0]);
+              }
+
+              public static void updateAll(Context c) {
+                  AppWidgetManager manager =
+                          AppWidgetManager.getInstance(c);
+                  ComponentName component =
+                          new ComponentName(c,
+                                  NotesWidgetProvider.class);
+                  int[] ids = manager.getAppWidgetIds(component);
+                  for (int id : ids) update(c, manager, id);
+              }
+
+              static PendingIntent action(Context c, String action) {
+                  Intent i = new Intent(c,
+                          NotesWidgetProvider.class);
+                  i.setAction(action);
+                  return PendingIntent.getBroadcast(
+                          c,
+                          action.equals(PREV) ? 10 : 11,
+                          i,
+                          PendingIntent.FLAG_UPDATE_CURRENT |
+                                  PendingIntent.FLAG_IMMUTABLE);
+              }
+
+              static void update(Context c,
+                                 AppWidgetManager manager, int id) {
+
+                  android.content.SharedPreferences p =
+                          c.getSharedPreferences("WidgetNotes", 0);
+
+                  String[] notes = getNotes(c);
+                  int index = p.getInt("widget_index", 0);
+                  index = Math.max(0, Math.min(index, notes.length - 1));
+
+                  RemoteViews v = new RemoteViews(
+                          c.getPackageName(), R.layout.widget);
+
+                  int background = p.getInt(
+                          "widget_bg", 0xfff2f2f2);
+                  int foreground = p.getInt(
+                          "widget_text", 0xff171717);
+                  int size = p.getInt("widget_size", 18);
+
+                  v.setInt(R.id.widget_root,
+                          "setBackgroundColor", background);
+
+                  v.setTextColor(R.id.widget_text, foreground);
+                  v.setTextColor(R.id.widget_prev, foreground);
+                  v.setTextColor(R.id.widget_next, foreground);
+                  v.setTextSize(R.id.widget_text, size);
+
+                  v.setTextViewText(R.id.widget_text, notes[index]);
+
+                  boolean showTitle = p.getBoolean(
+                          "widget_title", true);
+                  boolean showCounter = p.getBoolean(
+                          "widget_counter", true);
+
+                  v.setViewVisibility(R.id.widget_title,
+                          showTitle ? android.view.View.VISIBLE :
+                                  android.view.View.GONE);
+
+                  v.setViewVisibility(R.id.widget_counter,
+                          showCounter ? android.view.View.VISIBLE :
+                                  android.view.View.GONE);
+
+                  v.setTextViewText(R.id.widget_counter,
+                          (index + 1) + " / " + notes.length);
+
+                  v.setOnClickPendingIntent(
+                          R.id.widget_prev, action(c, PREV));
+                  v.setOnClickPendingIntent(
+                          R.id.widget_next, action(c, NEXT));
+
+                  Intent open = new Intent(c, MainActivity.class);
+                  PendingIntent pi = PendingIntent.getActivity(
+                          c, 0, open,
+                          PendingIntent.FLAG_UPDATE_CURRENT |
+                                  PendingIntent.FLAG_IMMUTABLE);
+
+                  v.setOnClickPendingIntent(R.id.widget_text, pi);
+                  v.setOnClickPendingIntent(R.id.widget_title, pi);
+
+                  manager.updateAppWidget(id, v);
+              }
+
+              @Override
+              public void onReceive(Context c, Intent i) {
+                  super.onReceive(c, i);
+
+                  String a = i.getAction();
+                  if (PREV.equals(a) || NEXT.equals(a)) {
+                      android.content.SharedPreferences p =
+                              c.getSharedPreferences("WidgetNotes", 0);
+                      String[] notes = getNotes(c);
+                      int index = p.getInt("widget_index", 0);
+
+                      if (PREV.equals(a)) {
+                          index = (index - 1 + notes.length) %
+                                  notes.length;
+                      } else {
+                          index = (index + 1) % notes.length;
+                      }
+
+                      p.edit().putInt("widget_index", index).apply();
+                      updateAll(c);
+                  }
+              }
+
+              @Override
+              public void onUpdate(Context c,
+                                   AppWidgetManager m, int[] ids) {
+                  for (int id : ids) update(c, m, id);
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/widgetnotes/MainActivity.java <<'EOF'
+          package com.widgetnotes;
+
+          import android.app.*;
+          import android.os.*;
+          import android.content.*;
+          import android.graphics.Color;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.view.*;
+          import android.widget.*;
+          import java.util.*;
+          import java.text.*;
+
+          public class MainActivity extends Activity {
+
+              LinearLayout root, content;
+              String page = "notes";
+              String theme = "system";
+              boolean english = false;
+              int accent = 0xff3478db;
+
+              EditText editor, dateEditor;
+              TextView timerView;
+              Handler handler = new Handler();
+              Runnable ticker;
+
+              long stopwatchElapsed = 0;
+              long stopwatchStarted = 0;
+              boolean stopwatchRunning = false;
+
+              android.content.SharedPreferences p() {
+                  return getSharedPreferences("WidgetNotes", 0);
+              }
+
+              String tr(String ru, String en) {
+                  return english ? en : ru;
+              }
+
+              int bg() {
+                  boolean dark = theme.equals("dark") ||
+                          (theme.equals("system") &&
+                          (getResources().getConfiguration().uiMode &
+                          0x30) == 0x20);
+                  return dark ? 0xff202124 : Color.WHITE;
+              }
+
+              int fg() {
+                  return bg() == Color.WHITE ?
+                          0xff202124 : Color.WHITE;
+              }
+
+              GradientDrawable shape(int color, int radius) {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setColor(color);
+                  d.setCornerRadius(radius);
+                  return d;
+              }
+
+              @Override
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  theme = p().getString("theme", "system");
+                  english = p().getBoolean("english", false);
+                  show();
+              }
+
+              void hideBars() {
+                  if (Build.VERSION.SDK_INT >= 30) {
+                      getWindow().setDecorFitsSystemWindows(false);
+                      WindowInsetsController c =
+                              getWindow().getInsetsController();
+                      if (c != null) {
+                          c.hide(WindowInsets.Type.statusBars() |
+                                  WindowInsets.Type.navigationBars());
+                          c.setSystemBarsBehavior(
+                                  WindowInsetsController
+                                  .BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                      }
+                  } else {
+                      getWindow().getDecorView().setSystemUiVisibility(
+                              5894 | 512 | 1024 | 4096);
+                  }
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean f) {
+                  super.onWindowFocusChanged(f);
+                  if (f) hideBars();
+              }
+
+              TextView label(String s, int size, boolean bold) {
+                  TextView t = new TextView(this);
+                  t.setText(s);
+                  t.setTextSize(size);
+                  t.setTextColor(fg());
+                  t.setPadding(5, 10, 5, 10);
+                  if (bold) t.setTypeface(null, Typeface.BOLD);
+                  return t;
+              }
+
+              Button button(String s, Runnable action) {
+                  Button b = new Button(this);
+                  b.setText(s);
+                  b.setAllCaps(false);
+                  b.setTextColor(Color.WHITE);
+                  b.setBackground(shape(accent, 22));
+                  b.setOnClickListener(v -> action.run());
+                  return b;
+              }
+
+              void addButton(String s, Runnable r) {
+                  content.addView(button(s, r));
+              }
+
+              void show() {
+                  if (ticker != null) handler.removeCallbacks(ticker);
+                  hideBars();
+
+                  root = new LinearLayout(this);
+                  root.setOrientation(1);
+                  root.setPadding(18, 12, 18, 16);
+                  root.setBackgroundColor(bg());
+
+                  LinearLayout header = new LinearLayout(this);
+                  header.setGravity(Gravity.CENTER_VERTICAL);
+
+                  TextView title = label("WidgetNotes", 26, true);
+                  header.addView(title,
+                          new LinearLayout.LayoutParams(0, -2, 1));
+
+                  Button settings = new Button(this);
+                  settings.setText("⚙");
+                  settings.setTextSize(20);
+                  settings.setOnClickListener(v -> {
+                      page = "settings";
+                      show();
+                  });
+                  header.addView(settings);
+                  root.addView(header);
+
+                  LinearLayout tabs = new LinearLayout(this);
+                  tabs.setOrientation(0);
+
+                  tabs.addView(button(tr("Заметки", "Notes"), () -> {
+                      page = "notes";
+                      show();
+                  }), new LinearLayout.LayoutParams(0, 52, 1));
+
+                  tabs.addView(button(tr("Виджет", "Widget"), () -> {
+                      page = "widget";
+                      show();
+                  }), new LinearLayout.LayoutParams(0, 52, 1));
+
+                  root.addView(tabs);
+
+                  ScrollView scroll = new ScrollView(this);
+                  content = new LinearLayout(this);
+                  content.setOrientation(1);
+                  content.setPadding(0, 15, 0, 10);
+                  scroll.addView(content);
+                  root.addView(scroll,
+                          new LinearLayout.LayoutParams(-1, 0, 1));
+
+                  setContentView(root);
+
+                  if (page.equals("notes")) notesPage();
+                  if (page.equals("widget")) widgetPage();
+                  if (page.equals("settings")) settingsPage();
+              }
+
+              void notesPage() {
+                  content.addView(label(
+                          tr("Мои заметки", "My notes"), 22, true));
+
+                  editor = new EditText(this);
+                  editor.setText(p().getString("notes", ""));
+                  editor.setHint(tr(
+                          "Каждая строка — отдельная заметка",
+                          "Each line is a separate note"));
+                  editor.setTextColor(fg());
+                  editor.setGravity(Gravity.TOP);
+                  editor.setMinLines(5);
+                  editor.setPadding(14, 14, 14, 14);
+                  editor.setBackground(shape(
+                          bg() == Color.WHITE ?
+                          0xfff0f2f5 : 0xff38383a, 18));
+                  content.addView(editor);
+
+                  content.addView(label(
+                          tr("Режим работы", "Mode"), 16, true));
+
+                  String[] modes = english ?
+                          new String[]{"Notes", "Countdown",
+                          "Stopwatch", "Clock"} :
+                          new String[]{"Заметки", "Обратный отсчёт",
+                          "Секундомер", "Часы"};
+
+                  Spinner mode = new Spinner(this);
+                  mode.setAdapter(new ArrayAdapter<>(this,
+                          android.R.layout.simple_spinner_dropdown_item,
+                          modes));
+                  mode.setSelection(p().getInt("mode", 0));
+                  content.addView(mode);
+
+                  dateEditor = new EditText(this);
+                  dateEditor.setSingleLine(true);
+                  dateEditor.setHint("2027-01-01 00:00");
+                  dateEditor.setText(p().getString("date", ""));
+                  dateEditor.setTextColor(fg());
+                  content.addView(dateEditor);
+
+                  content.addView(button(
+                          tr("Выбрать дату", "Choose date"), () -> {
+                      Calendar cal = Calendar.getInstance();
+                      new DatePickerDialog(this,
+                              (v, y, m, d) -> {
+                                  dateEditor.setText(String.format(
+                                          Locale.US,
+                                          "%04d-%02d-%02d 00:00",
+                                          y, m + 1, d));
+                              },
+                              cal.get(Calendar.YEAR),
+                              cal.get(Calendar.MONTH),
+                              cal.get(Calendar.DAY_OF_MONTH)).show();
+                  }));
+
+                  timerView = label("", 27, true);
+                  timerView.setGravity(Gravity.CENTER);
+                  content.addView(timerView);
+
+                  content.addView(button(
+                          tr("Старт / Пауза", "Start / Pause"),
+                          () -> toggleStopwatch()));
+
+                  content.addView(button(
+                          tr("Сбросить секундомер", "Reset stopwatch"),
+                          () -> {
+                              stopwatchElapsed = 0;
+                              stopwatchRunning = false;
+                              updateStopwatch();
+                          }));
+
+                  content.addView(button(
+                          tr("Сохранить заметки", "Save notes"), () -> {
+                      p().edit()
+                              .putString("notes",
+                                      editor.getText().toString())
+                              .putString("date",
+                                      dateEditor.getText().toString())
+                              .putInt("mode",
+                                      mode.getSelectedItemPosition())
+                              .apply();
+
+                      NotesWidgetProvider.updateAll(this);
+                      startTicker(mode.getSelectedItemPosition());
+
+                      Toast.makeText(this,
+                              tr("Сохранено", "Saved"),
+                              Toast.LENGTH_SHORT).show();
+                  }));
+
+                  startTicker(p().getInt("mode", 0));
+              }
+
+              void toggleStopwatch() {
+                  if (!stopwatchRunning) {
+                      stopwatchStarted = System.currentTimeMillis();
+                      stopwatchRunning = true;
+                  } else {
+                      stopwatchElapsed +=
+                              System.currentTimeMillis() - stopwatchStarted;
+                      stopwatchRunning = false;
+                  }
+                  updateStopwatch();
+              }
+
+              void updateStopwatch() {
+                  if (timerView == null) return;
+                  long elapsed = stopwatchElapsed;
+                  if (stopwatchRunning) {
+                      elapsed += System.currentTimeMillis() -
+                              stopwatchStarted;
+                  }
+                  long sec = elapsed / 1000;
+                  timerView.setText(String.format(Locale.US,
+                          "%02d:%02d:%02d",
+                          sec / 3600, (sec / 60) % 60, sec % 60));
+              }
+
+              void startTicker(int mode) {
+                  if (ticker != null) handler.removeCallbacks(ticker);
+
+                  ticker = new Runnable() {
+                      public void run() {
+                          if (timerView == null) return;
+
+                          if (mode == 2) {
+                              updateStopwatch();
+                          } else if (mode == 3) {
+                              timerView.setText(new SimpleDateFormat(
+                                      "HH:mm:ss", Locale.getDefault())
+                                      .format(new Date()));
+                          } else if (mode == 1) {
+                              try {
+                                  SimpleDateFormat f =
+                                          new SimpleDateFormat(
+                                          "yyyy-MM-dd HH:mm", Locale.US);
+                                  Date target = f.parse(
+                                          p().getString("date", ""));
+                                  long diff = Math.max(0,
+                                          target.getTime() -
+                                          System.currentTimeMillis());
+                                  long days = diff / 86400000;
+                                  long hours = (diff / 3600000) % 24;
+                                  long mins = (diff / 60000) % 60;
+                                  long secs = (diff / 1000) % 60;
+                                  timerView.setText(days + " д  " +
+                                          String.format(Locale.US,
+                                          "%02d:%02d:%02d",
+                                          hours, mins, secs));
+                              } catch (Exception e) {
+                                  timerView.setText(
+                                          tr("Укажи дату",
+                                          "Set a date"));
+                              }
+                          }
+                          handler.postDelayed(this, 1000);
+                      }
+                  };
+                  handler.post(ticker);
+              }
+
+              void widgetPage() {
+                  content.addView(label(
+                          tr("Редактор виджета",
+                          "Widget editor"), 23, true));
+
+                  content.addView(label(
+                          tr("Цвет фона", "Background"), 17, true));
+
+                  colorButton("Светлый", 0xfff2f2f2);
+                  colorButton("Белый", 0xffffffff);
+                  colorButton("Тёмный", 0xff292929);
+                  colorButton("Голубой", 0xffdcecff);
+                  colorButton("Зелёный", 0xffddf5e3);
+                  colorButton("Розовый", 0xffffe0e8);
+
+                  content.addView(label(
+                          tr("Цвет текста", "Text color"), 17, true));
+
+                  colorTextButton("Чёрный", 0xff171717);
+                  colorTextButton("Белый", 0xffffffff);
+                  colorTextButton("Синий", 0xff3478db);
+
+                  content.addView(label(
+                          tr("Размер текста", "Text size"), 17, true));
+
+                  SeekBar size = new SeekBar(this);
+                  size.setMax(30);
+                  size.setProgress(
+                          p().getInt("widget_size", 18) - 12);
+                  content.addView(size);
+
+                  Switch title = new Switch(this);
+                  title.setText(tr("Показывать заголовок",
+                          "Show title"));
+                  title.setTextColor(fg());
+                  title.setChecked(
+                          p().getBoolean("widget_title", true));
+                  content.addView(title);
+
+                  Switch counter = new Switch(this);
+                  counter.setText(tr("Показывать счётчик",
+                          "Show counter"));
+                  counter.setTextColor(fg());
+                  counter.setChecked(
+                          p().getBoolean("widget_counter", true));
+                  content.addView(counter);
+
+                  TextView preview = label(
+                          "WIDGET NOTES\n\nМоя заметка\n\n‹     1 / 3     ›",
+                          18, true);
+                  preview.setGravity(Gravity.CENTER);
+                  preview.setPadding(20, 35, 20, 35);
+                  preview.setBackground(shape(
+                          p().getInt("widget_bg", 0xfff2f2f2), 25));
+                  preview.setTextColor(p().getInt(
+                          "widget_text", 0xff171717));
+                  content.addView(preview);
+
+                  size.setOnSeekBarChangeListener(
+                          new SeekBar.OnSeekBarChangeListener() {
+                      public void onProgressChanged(
+                              SeekBar s, int progress, boolean user) {
+                          preview.setTextSize(12 + progress);
+                      }
+                      public void onStartTrackingTouch(SeekBar s) {}
+                      public void onStopTrackingTouch(SeekBar s) {}
+                  });
+
+                  content.addView(button(
+                          tr("Сохранить оформление",
+                          "Save appearance"), () -> {
+                      p().edit()
+                              .putInt("widget_size",
+                                      12 + size.getProgress())
+                              .putBoolean("widget_title",
+                                      title.isChecked())
+                              .putBoolean("widget_counter",
+                                      counter.isChecked())
+                              .apply();
+                      NotesWidgetProvider.updateAll(this);
+                      Toast.makeText(this,
+                              tr("Оформление сохранено",
+                              "Appearance saved"),
+                              Toast.LENGTH_SHORT).show();
+                  }));
+              }
+
+              void colorButton(String name, int color) {
+                  Button b = new Button(this);
+                  b.setText(name);
+                  b.setAllCaps(false);
+                  b.setTextColor(Color.BLACK);
+                  b.setBackground(shape(color, 18));
+                  b.setOnClickListener(v -> {
+                      p().edit().putInt("widget_bg", color).apply();
+                      NotesWidgetProvider.updateAll(this);
+                      show();
+                  });
+                  content.addView(b);
+              }
+
+              void colorTextButton(String name, int color) {
+                  Button b = new Button(this);
+                  b.setText(name);
+                  b.setAllCaps(false);
+                  b.setOnClickListener(v -> {
+                      p().edit().putInt("widget_text", color).apply();
+                      NotesWidgetProvider.updateAll(this);
+                      show();
+                  });
+                  content.addView(b);
+              }
+
+              void settingsPage() {
+                  content.addView(label(
+                          tr("Настройки приложения",
+                          "App settings"), 23, true));
+
+                  content.addView(label(
+                          tr("Тема приложения", "App theme"), 17, true));
+
+                  addButton(tr("Светлая", "Light"), () ->
+                          setTheme("light"));
+                  addButton(tr("Тёмная", "Dark"), () ->
+                          setTheme("dark"));
+                  addButton(tr("Системная", "System"), () ->
+                          setTheme("system"));
+
+                  content.addView(label(
+                          tr("Язык", "Language"), 17, true));
+
+                  addButton("Русский / English", () -> {
+                      english = !english;
+                      p().edit().putBoolean("english", english).apply();
+                      show();
+                  });
+              }
+
+              void setTheme(String value) {
+                  theme = value;
+                  p().edit().putString("theme", value).apply();
+                  show();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  super.onDestroy();
+                  if (ticker != null) handler.removeCallbacks(ticker);
+                  timerView = null;
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: WidgetNotes-4.0-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
